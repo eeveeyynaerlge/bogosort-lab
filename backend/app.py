@@ -15,6 +15,10 @@ jobs_lock = threading.Lock()
 active_lock = threading.Lock()
 active_job_id = None
 
+# One best contribution per browser/device. Shared across all visitors to this process.
+shared_contributions = {}
+shared_lock = threading.Lock()
+
 MAX_ARRAY_LENGTH = 7
 MAX_ATTEMPTS = 100_000
 MAX_RUNTIME_SECONDS = 8
@@ -149,6 +153,72 @@ def stop(job_id):
             return jsonify({"error": "Job not found."}), 404
         job["stop_requested"] = True
     return jsonify({"message": "Stop requested."})
+
+
+def contribution_score(items):
+    ordered = sorted(items)
+    correct = sum(1 for index, value in enumerate(items) if value == ordered[index])
+    return correct, round(correct / len(items) * 100)
+
+
+@app.get("/api/shared")
+def get_shared():
+    with shared_lock:
+        entries = sorted(
+            shared_contributions.values(),
+            key=lambda item: (-item["percent"], item["updated_at"]),
+        )
+        return jsonify({
+            "list_length": len(entries),
+            "contributions": entries,
+        })
+
+
+@app.post("/api/contribute")
+def contribute():
+    data = request.get_json(silent=True) or {}
+    client_id = data.get("client_id")
+    items = data.get("array")
+    attempts = data.get("attempts", 0)
+
+    if not isinstance(client_id, str) or not 8 <= len(client_id) <= 80:
+        return jsonify({"error": "A valid anonymous device ID is required."}), 400
+    if not isinstance(items, list) or not 2 <= len(items) <= MAX_ARRAY_LENGTH:
+        return jsonify({"error": f"Array must contain 2–{MAX_ARRAY_LENGTH} items."}), 400
+    if any(type(value) is not int for value in items) or len(set(items)) != len(items):
+        return jsonify({"error": "Array items must be unique integers."}), 400
+    if not isinstance(attempts, int) or not 0 <= attempts <= MAX_ATTEMPTS:
+        return jsonify({"error": "Invalid attempt count."}), 400
+
+    correct, percent = contribution_score(items)
+    now = time.time()
+
+    with shared_lock:
+        previous = shared_contributions.get(client_id)
+        is_better = (
+            previous is None
+            or percent > previous["percent"]
+            or (percent == previous["percent"] and attempts < previous["attempts"])
+        )
+
+        if is_better:
+            shared_contributions[client_id] = {
+                "array": items[:],
+                "correct_positions": correct,
+                "length": len(items),
+                "percent": percent,
+                "attempts": attempts,
+                "updated_at": now,
+            }
+        elif previous is not None:
+            previous["last_seen"] = now
+
+        return jsonify({
+            "accepted": is_better,
+            "list_length": len(shared_contributions),
+            "your_best_percent": shared_contributions[client_id]["percent"],
+        })
+
 
 
 if __name__ == "__main__":
