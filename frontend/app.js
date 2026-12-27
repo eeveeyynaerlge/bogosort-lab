@@ -1,5 +1,5 @@
 // Set this to your deployed Render URL, e.g. https://your-app.onrender.com
-const API_BASE = "http://127.0.0.1:5000";
+const API_BASE = "https://bogosort-lab-api.onrender.com";
 
 const $ = (id) => document.getElementById(id);
 let values = [];
