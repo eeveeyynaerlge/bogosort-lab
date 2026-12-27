@@ -5,7 +5,6 @@ const $ = (id) => document.getElementById(id);
 let values = [];
 let jobId = null;
 let pollTimer = null;
-let bestAttempts = null;
 let bestArray = null;
 let bestPercent = -1;
 let bestRunAttempts = 0;
@@ -118,7 +117,10 @@ function newArray() {
   $("status").textContent = "Ready to be sorted";
   $("attempts").textContent = "0";
   $("elapsed").textContent = "0.00s";
-  $("best").textContent = bestAttempts?.toLocaleString() ?? "—";
+  bestArray = null;
+  bestPercent = -1;
+  bestRunAttempts = 0;
+  $("best").textContent = "—";
   $("message").textContent = "Fresh array generated. What could possibly go wrong?";
   setState("IDLE");
 }
@@ -165,7 +167,6 @@ async function checkStatus() {
       setState(data.status.toUpperCase());
       $("status").textContent = data.status === "sorted" ? "Sorted! Against all odds." : "Experiment finished";
       $("message").textContent = data.message;
-      if (data.status === "sorted") bestAttempts = data.attempts;
       jobId = null;
     }
   } catch (error) {
