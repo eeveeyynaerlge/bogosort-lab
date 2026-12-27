@@ -3,6 +3,10 @@ import threading
 import time
 import uuid
 import random
+
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 
@@ -18,6 +22,13 @@ active_job_id = None
 MAX_ARRAY_LENGTH = 7
 MAX_ATTEMPTS = 100_000
 MAX_RUNTIME_SECONDS = 8
+
+
+def database_connection():
+    database_url = os.environ.get("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is not configured.")
+    return psycopg.connect(database_url, row_factory=dict_row)
 
 
 def is_sorted(items):
@@ -42,7 +53,6 @@ def run_job(job_id, original, max_attempts):
             random.shuffle(current)
             attempts += 1
 
-            # Publish progress in batches to keep lock contention low.
             if attempts % 250 == 0 or is_sorted(current):
                 with jobs_lock:
                     job = jobs.get(job_id)
@@ -141,14 +151,117 @@ def status(job_id):
 
 @app.post("/api/stop/<job_id>")
 def stop(job_id):
-    # A stop request is recorded; the worker checks it between shuffle batches.
-    # The event is attached to the job to avoid unsafe thread termination.
     with jobs_lock:
         job = jobs.get(job_id)
         if not job:
             return jsonify({"error": "Job not found."}), 404
         job["stop_requested"] = True
     return jsonify({"message": "Stop requested."})
+
+
+def contribution_score(items):
+    ordered = sorted(items)
+    correct = sum(1 for index, value in enumerate(items) if value == ordered[index])
+    return correct, round(correct / len(items) * 100)
+
+
+@app.get("/api/shared")
+def get_shared():
+    try:
+        with database_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    best_array AS array,
+                    best_percent AS percent,
+                    jsonb_array_length(best_array) AS length,
+                    attempts,
+                    EXTRACT(EPOCH FROM updated_at)::double precision AS updated_at
+                FROM contributions
+                ORDER BY best_percent DESC, updated_at ASC
+                """
+            ).fetchall()
+            count = conn.execute("SELECT COUNT(*) AS total FROM contributions").fetchone()["total"]
+
+        entries = [
+            {
+                "array": row["array"],
+                "correct_positions": round(float(row["percent"]) * row["length"] / 100),
+                "length": row["length"],
+                "percent": float(row["percent"]),
+                "attempts": row["attempts"],
+                "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ]
+        return jsonify({"list_length": count, "contributions": entries})
+    except (psycopg.Error, RuntimeError):
+        app.logger.exception("Could not read shared contributions")
+        return jsonify({"error": "The shared contribution database is temporarily unavailable."}), 503
+
+
+@app.post("/api/contribute")
+def contribute():
+    data = request.get_json(silent=True) or {}
+    client_id = data.get("client_id")
+    items = data.get("array")
+    attempts = data.get("attempts", 0)
+
+    if not isinstance(client_id, str) or not 8 <= len(client_id) <= 80:
+        return jsonify({"error": "A valid anonymous device ID is required."}), 400
+    if not isinstance(items, list) or not 2 <= len(items) <= MAX_ARRAY_LENGTH:
+        return jsonify({"error": f"Array must contain 2–{MAX_ARRAY_LENGTH} items."}), 400
+    if any(type(value) is not int for value in items) or len(set(items)) != len(items):
+        return jsonify({"error": "Array items must be unique integers."}), 400
+    if not isinstance(attempts, int) or not 0 <= attempts <= MAX_ATTEMPTS:
+        return jsonify({"error": "Invalid attempt count."}), 400
+
+    correct, percent = contribution_score(items)
+
+    try:
+        with database_connection() as conn:
+            updated = conn.execute(
+                """
+                INSERT INTO contributions
+                    (client_id, best_array, best_percent, attempts, updated_at)
+                VALUES (%s, %s, %s, %s, NOW())
+                ON CONFLICT (client_id) DO UPDATE SET
+                    best_array = EXCLUDED.best_array,
+                    best_percent = EXCLUDED.best_percent,
+                    attempts = EXCLUDED.attempts,
+                    updated_at = NOW()
+                WHERE
+                    EXCLUDED.best_percent > contributions.best_percent
+                    OR (
+                        EXCLUDED.best_percent = contributions.best_percent
+                        AND EXCLUDED.attempts < contributions.attempts
+                    )
+                RETURNING best_percent
+                """,
+                (client_id, Jsonb(items), percent, attempts),
+            ).fetchone()
+
+            if updated is None:
+                best = conn.execute(
+                    "SELECT best_percent FROM contributions WHERE client_id = %s",
+                    (client_id,),
+                ).fetchone()
+                best_percent = float(best["best_percent"])
+                accepted = False
+            else:
+                best_percent = float(updated["best_percent"])
+                accepted = True
+
+            count = conn.execute("SELECT COUNT(*) AS total FROM contributions").fetchone()["total"]
+
+        return jsonify({
+            "accepted": accepted,
+            "list_length": count,
+            "your_best_percent": best_percent,
+        })
+    except (psycopg.Error, RuntimeError):
+        app.logger.exception("Could not save shared contribution")
+        return jsonify({"error": "The shared contribution database is temporarily unavailable."}), 503
 
 
 if __name__ == "__main__":

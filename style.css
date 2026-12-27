@@ -38,7 +38,7 @@ h2 { margin: 0; font-size: 1.35rem; }
 .bars { min-height: 210px; display: flex; align-items: end; justify-content: center; gap: 10px; padding: 24px 8px 8px; }
 .bar { flex: 1; max-width: 90px; min-width: 22px; border-radius: 9px 9px 3px 3px; background: linear-gradient(180deg, #a8b4ff, #6577ed); position: relative; transition: height .12s ease; }
 .bar span { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-weight: 900; color: #111a36; }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
 .stats div { background: var(--panel2); padding: 13px; border-radius: 12px; }
 .stats span { display: block; color: var(--muted); font-size: .78rem; }
 .stats strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
@@ -47,6 +47,8 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 12p
 @media (max-width: 600px) {
   .shell { padding-top: 30px; }
   .controls .button { flex: 1 1 100%; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
   .stats strong { font-size: 1.05rem; }
   .bars { gap: 5px; }
 }
+.shared-message { color: var(--muted); font-size: .82rem; margin: 4px 2px 0; }
