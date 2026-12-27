@@ -1,6 +1,6 @@
 # Bogosort Lab
 
-A deliberately inefficient sorting visualiser with a static web frontend and a small Python API.
+A deliberately inefficient sorting visualiser with a shared, anonymous contribution list and a small Python API.
 
 ## Project layout
 
@@ -40,7 +40,14 @@ The API exposes `/` and `/api/health` health endpoints.
 3. Select `main` and `/(root)`, then save.
 4. GitHub Pages will publish the site at `https://<username>.github.io/<repository>/`.
 
-The frontend calls the Render API over HTTPS. The backend's `FRONTEND_ORIGIN` setting can be restricted to the exact GitHub Pages origin if desired.
+## Shared contributions
+
+- Each browser/device receives a random anonymous ID stored in its local browser storage.
+- The browser tracks its best observed array by percentage of values in their correct sorted positions.
+- A new personal best is submitted as soon as it reaches 60% or higher.
+- The current best is also submitted every five seconds while a sort is running.
+- The API keeps one best contribution per browser/device and responds with the shared list length.
+- The shared list is currently held in the Render process memory. It is shared between visitors while that process is running, but it resets when Render restarts or redeploys. A persistent database is needed for permanent history.
 
 ## Prototype safety limits
 
@@ -49,6 +56,6 @@ The API deliberately keeps the workload small:
 - Maximum array length: 7 unique integers.
 - Maximum attempts per job: 100,000.
 - Maximum runtime per job: 8 seconds.
-- One active job at a time.
+- One active sort job at a time.
 
 This is a learning/demo project, not a hardened multi-user production service.
