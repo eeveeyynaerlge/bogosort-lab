@@ -51,3 +51,4 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 12p
   .stats strong { font-size: 1.05rem; }
   .bars { gap: 5px; }
 }
+.shared-message { color: var(--muted); font-size: .82rem; margin: 4px 2px 0; }
