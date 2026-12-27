@@ -4,8 +4,8 @@ A deliberately inefficient sorting visualiser with a static web frontend and a s
 
 ## Project layout
 
-- `frontend/` — static HTML, CSS and JavaScript; deploy this folder to Cloudflare Pages.
-- `backend/` — Flask API; deploy this folder to Render.
+- `/` — static HTML, CSS and JavaScript; deploy the repository root to GitHub Pages.
+- `backend/` — Flask API; deployed to Render.
 
 ## Run locally
 
@@ -22,8 +22,8 @@ A deliberately inefficient sorting visualiser with a static web frontend and a s
    python app.py
    ```
 
-3. Keep `API_BASE` in `frontend/app.js` set to `http://127.0.0.1:5000` for local use.
-4. Open `frontend/index.html` in a browser.
+3. The hosted frontend is configured to use the deployed Render API. For local development, temporarily set `API_BASE` in `app.js` to `http://127.0.0.1:5000`.
+4. Open `index.html` in a browser.
 
 ## Deploy the API to Render
 
@@ -33,13 +33,14 @@ A deliberately inefficient sorting visualiser with a static web frontend and a s
 
 The API exposes `/` and `/api/health` health endpoints.
 
-## Deploy the frontend to Cloudflare Pages
+## Deploy the frontend to GitHub Pages
 
-1. Create a Pages project connected to this repository.
-2. Set the project root directory to `frontend`.
-3. No build command is required; the output directory is the project root.
-4. After the Render API is live, update `API_BASE` in `frontend/app.js` to the Render service URL (without a trailing slash), then commit the change.
-5. Set the Render environment variable `FRONTEND_ORIGIN` to the exact Cloudflare Pages origin, for example `https://your-project.pages.dev`.
+1. Open the repository **Settings → Pages**.
+2. Under **Build and deployment**, choose **Deploy from a branch**.
+3. Select `main` and `/(root)`, then save.
+4. GitHub Pages will publish the site at `https://<username>.github.io/<repository>/`.
+
+The frontend calls the Render API over HTTPS. The backend's `FRONTEND_ORIGIN` setting can be restricted to the exact GitHub Pages origin if desired.
 
 ## Prototype safety limits
 
